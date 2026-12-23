@@ -77,18 +77,28 @@ async function run() {
     resizeFrame = 0;
   const guide = $('guide');
   const [A] = await Promise.all([factory, document.fonts.ready]);
-  const stage = createStage(canvas, state.configs);
-  const panel = createPanel($('controls'));
-  const game = createGame(A, handle);
-  const ui = studioUI(state, audio, (slot, cfg) => {
-    state.configs[slot] = cfg;
-    stage.replace(slot, cfg);
-    sync();
-    dirty = true;
-    const doll = game.dolls[slot];
-    target = [doll.x, doll.z];
-    flash(cfg.name + ' をセットしました', 1460);
+  const supportsGL = canvas.getContext('webgl2', {
+    antialias: true,
+    powerPreference: 'high-performance',
   });
+  const compact = supportsGL ? null : await (await import('./compact.js')).compactRenderer();
+  const stage = (compact?.createStage ?? createStage)(canvas, state.configs);
+  const panel = (compact?.createPanel ?? createPanel)($('controls'));
+  const game = createGame(A, handle);
+  const ui = studioUI(
+    state,
+    audio,
+    (slot, cfg) => {
+      state.configs[slot] = cfg;
+      stage.replace(slot, cfg);
+      sync();
+      dirty = true;
+      const doll = game.dolls[slot];
+      target = [doll.x, doll.z];
+      flash(cfg.name + ' をセットしました', 1460);
+    },
+    compact?.renderPortrait,
+  );
   function setGuide(txt) {
     if (guide.textContent !== txt) guide.textContent = txt;
   }
@@ -386,6 +396,6 @@ async function run() {
 run().catch((error) => {
   console.error(error);
   $('loading').innerHTML =
-    '<div>読み込みに失敗しました</div><p>WebGL 2 と WebAssembly が利用できるブラウザで開いてください。</p><button class="primary">再読み込み</button>';
+    '<div>読み込みに失敗しました</div><p>通信状態と WebAssembly の設定を確認してください。</p><button class="primary">再読み込み</button>';
   $('loading').querySelector('button').onclick = () => location.reload();
 });

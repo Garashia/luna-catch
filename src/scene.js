@@ -183,8 +183,13 @@ function starGeo(r) {
     curveSegments: 5,
   });
 }
-export function createStage(canvas, configs) {
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+export function createStage(canvas, configs, baking = false) {
+  const renderer = new T.WebGLRenderer({
+    canvas,
+    alpha: baking,
+    antialias: true,
+    powerPreference: 'high-performance',
+  });
   const scene = new T.Scene(),
     cam = new T.PerspectiveCamera(25, 1, 0.1, 55);
   const env = lightScene(scene, renderer);
@@ -438,6 +443,7 @@ export function createStage(canvas, configs) {
     }
     return id;
   }
+  if (baking) return { renderer, scene, cam, claw };
   resize();
   return {
     resize,

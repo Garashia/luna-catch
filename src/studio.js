@@ -21,12 +21,12 @@ const parts = {
   clothes: ['outfit', 'pose', 'dress', 'accent'],
 };
 
-function previewRoom() {
+function previewRoom(portrait) {
   const scene = new T.Scene(),
     cam = new T.PerspectiveCamera(25, 1, 0.05, 25);
-  const r = new T.WebGLRenderer({ antialias: true, alpha: true });
-  const canvas = r.domElement;
-  lightScene(scene, r);
+  const r = portrait ? null : new T.WebGLRenderer({ antialias: true, alpha: true });
+  const canvas = r?.domElement ?? document.createElement('canvas');
+  if (r) lightScene(scene, r);
   let model = null,
     angle = 0,
     spin = 0,
@@ -34,10 +34,31 @@ function previewRoom() {
     pointer;
   function render() {
     if (!model) return;
+    if (portrait) {
+      const ctx = canvas.getContext('2d');
+      const side = Math.min(canvas.width * 1.15, canvas.height);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(
+        portrait(model, angle, 0.105, Math.min(384, side)),
+        (canvas.width - side) / 2,
+        (canvas.height - side) / 2,
+        side,
+        side,
+      );
+      return;
+    }
     model.rotation.y = angle;
     r.render(scene, cam);
   }
   function display(cfg, el, zoom = 1) {
+    if (portrait) {
+      el.append(canvas);
+      model = cfg;
+      canvas.width = el.clientWidth * 1.5;
+      canvas.height = el.clientHeight * 1.5;
+      render();
+      return;
+    }
     if (model) {
       scene.remove(model);
       disposeDoll(model);
@@ -88,6 +109,7 @@ function previewRoom() {
     },
     detach() {
       canvas.remove();
+      if (portrait) model = null;
       if (model) {
         disposeDoll(model);
         scene.remove(model);
@@ -96,7 +118,7 @@ function previewRoom() {
     },
   };
 }
-export function studioUI(state, audio, onSave) {
+export function studioUI(state, audio, onSave, portrait) {
   const modal = $('modal'),
     sheet = $('sheet');
   let room,
@@ -120,7 +142,7 @@ export function studioUI(state, audio, onSave) {
     modal.setAttribute('aria-labelledby', 'heading');
     if (!open()) modal.showModal();
     sheet.scrollTop = 0;
-    if (!room && kind !== 'help') room = previewRoom();
+    if (!room && kind !== 'help') room = previewRoom(portrait);
   }
   modal.addEventListener('close', clear);
   $('dismiss').onclick = close;

@@ -12,10 +12,18 @@
     <link rel="icon" href="assets/moon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="src/style.css" />
     <script type="importmap">
-      { "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
+      {
+        "imports": {
+          "three": "./vendor/three.module.min.js",
+          "three/addons/": "./vendor/addons/",
+          "./src/panel.js": "./src/panel.js?v=2",
+          "./src/scene.js": "./src/scene.js?v=2",
+          "./src/studio.js": "./src/studio.js?v=2"
+        }
+      }
     </script>
     <script defer src="vendor/ammo.wasm.js"></script>
-    <script type="module" src="src/main.js"></script>
+    <script type="module" src="src/main.js?v=2"></script>
   </head>
   <body>
     <svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
@@ -107,6 +115,6 @@
       </button>
     </dialog>
     <div id="notice" role="status"></div>
-    <noscript>JavaScript と WebGL 2 が必要です。</noscript>
+    <noscript>JavaScript を有効にしてください。</noscript>
   </body>
 </html>

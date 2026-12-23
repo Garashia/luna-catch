@@ -5,8 +5,13 @@ import { texture } from './scene.js';
 
 // An independently lit orthographic close-up of the real-size control deck.
 // All control hit areas are positioned over their projected 3D counterparts.
-export function createPanel(canvas) {
-  const r = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+export function createPanel(canvas, baking = false) {
+  const r = new T.WebGLRenderer({
+    canvas,
+    alpha: baking,
+    antialias: true,
+    powerPreference: 'high-performance',
+  });
   const scene = new T.Scene(),
     camera = new T.OrthographicCamera(-5, 5, 1.1, -1.1, 0.1, 30);
   camera.position.set(0, 8, 5.8);
@@ -190,69 +195,6 @@ export function createPanel(canvas) {
     0,
   );
   screen.rotation.x = -Math.PI / 2;
-  function radar(game, t) {
-    const c = ctx,
-      held = game.phase !== 'aim',
-      grad = c.createLinearGradient(0, 0, 0, 256);
-    grad.addColorStop(0, '#271c40');
-    grad.addColorStop(1, '#483363');
-    c.fillStyle = grad;
-    c.fillRect(0, 0, 512, 256);
-    for (let y = 16; y < 256; y += 16) {
-      for (let x = 16; x < 512; x += 16) {
-        c.fillStyle = '#bdb3e53a';
-        c.fillRect(x, y, 2.4, 2.4);
-      }
-    }
-    const toX = (x) => 256 + x * 48,
-      toY = (z) => 128 + z * 65;
-    for (const d of game.dolls) {
-      const x = toX(d.x),
-        y = toY(d.z),
-        r = game.phase === 'carry' && d.y > 2.45 ? 25 : 20;
-      c.beginPath();
-      c.arc(x, y, r, 0, Math.PI * 2);
-      c.fillStyle = d.z > 0 ? '#ff9ecf' : '#acbcff';
-      c.shadowBlur = 14;
-      c.shadowColor = c.fillStyle;
-      c.fill();
-      c.shadowBlur = 0;
-      c.fillStyle = '#fff9';
-      c.beginPath();
-      c.arc(x - 6, y - 7, 5, 0, Math.PI * 2);
-      c.fill();
-    }
-    const x = toX(game.claw.x),
-      y = toY(game.claw.z);
-    c.strokeStyle = held ? '#fff795' : '#7effec';
-    c.shadowColor = c.strokeStyle;
-    c.shadowBlur = 8;
-    c.lineWidth = 6;
-    c.beginPath();
-    c.arc(x, y, 29 + Math.sin(t * 5) * 1.6, 0, Math.PI * 2);
-    c.stroke();
-    for (let i = 0; i < 4; i++) {
-      c.save();
-      c.translate(x, y);
-      c.rotate((i * Math.PI) / 2);
-      c.beginPath();
-      c.moveTo(17, 0);
-      c.lineTo(41, 0);
-      c.stroke();
-      c.restore();
-    }
-    c.shadowBlur = 0;
-    c.fillStyle = '#ffffff14';
-    c.beginPath();
-    c.moveTo(0, 0);
-    c.lineTo(230, 0);
-    c.lineTo(70, 256);
-    c.lineTo(0, 256);
-    c.fill();
-    c.fillStyle = '#11092d18';
-    for (let y = 0; y < 256; y += 5) c.fillRect(0, y, 512, 1);
-    display.needsUpdate = true;
-  }
   // Satin acrylic, printed curves under the clearcoat, steel screws and two speakers.
   const deckMap = texture(2048, 512, (c, w, h) => {
     const g = c.createLinearGradient(0, 0, 0, h);
@@ -390,9 +332,74 @@ export function createPanel(canvas) {
     ballShadow.position.x = 0.37 - stick.rotation.z * 0.87;
     ballShadow.position.z = 0.08 + stick.rotation.x * 0.82;
     key.position.y = T.MathUtils.damp(key.position.y, game.phase === 'lower' ? -0.131 : 0, 30, dt);
-    radar(game, t);
+    drawRadar(ctx, game, t);
+    display.needsUpdate = true;
     r.render(scene, camera);
   }
   resize();
+  if (baking) return { r, scene, camera, stick, key, resize, screen };
   return { draw, resize };
+}
+
+export function drawRadar(ctx, game, t) {
+  const c = ctx,
+    held = game.phase !== 'aim',
+    grad = c.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, '#271c40');
+  grad.addColorStop(1, '#483363');
+  c.fillStyle = grad;
+  c.fillRect(0, 0, 512, 256);
+  for (let y = 16; y < 256; y += 16) {
+    for (let x = 16; x < 512; x += 16) {
+      c.fillStyle = '#bdb3e53a';
+      c.fillRect(x, y, 2.4, 2.4);
+    }
+  }
+  const toX = (x) => 256 + x * 48,
+    toY = (z) => 128 + z * 65;
+  for (const d of game.dolls) {
+    const x = toX(d.x),
+      y = toY(d.z),
+      r = game.phase === 'carry' && d.y > 2.45 ? 25 : 20;
+    c.beginPath();
+    c.arc(x, y, r, 0, Math.PI * 2);
+    c.fillStyle = d.z > 0 ? '#ff9ecf' : '#acbcff';
+    c.shadowBlur = 14;
+    c.shadowColor = c.fillStyle;
+    c.fill();
+    c.shadowBlur = 0;
+    c.fillStyle = '#fff9';
+    c.beginPath();
+    c.arc(x - 6, y - 7, 5, 0, Math.PI * 2);
+    c.fill();
+  }
+  const x = toX(game.claw.x),
+    y = toY(game.claw.z);
+  c.strokeStyle = held ? '#fff795' : '#7effec';
+  c.shadowColor = c.strokeStyle;
+  c.shadowBlur = 8;
+  c.lineWidth = 6;
+  c.beginPath();
+  c.arc(x, y, 29 + Math.sin(t * 5) * 1.6, 0, Math.PI * 2);
+  c.stroke();
+  for (let i = 0; i < 4; i++) {
+    c.save();
+    c.translate(x, y);
+    c.rotate((i * Math.PI) / 2);
+    c.beginPath();
+    c.moveTo(17, 0);
+    c.lineTo(41, 0);
+    c.stroke();
+    c.restore();
+  }
+  c.shadowBlur = 0;
+  c.fillStyle = '#ffffff14';
+  c.beginPath();
+  c.moveTo(0, 0);
+  c.lineTo(230, 0);
+  c.lineTo(70, 256);
+  c.lineTo(0, 256);
+  c.fill();
+  c.fillStyle = '#11092d18';
+  for (let y = 0; y < 256; y += 5) c.fillRect(0, y, 512, 1);
 }

@@ -3,12 +3,14 @@ const assert = require('node:assert/strict');
 (async () => {
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH,
-    args: [
-      '--disable-dev-shm-usage',
-      '--enable-unsafe-swiftshader',
-      '--use-gl=angle',
-      '--use-angle=swiftshader',
-    ],
+    args: process.env.CPU
+      ? ['--disable-webgl']
+      : [
+          '--disable-dev-shm-usage',
+          '--enable-unsafe-swiftshader',
+          '--use-gl=angle',
+          '--use-angle=swiftshader',
+        ],
   });
   const errors = [];
   try {
