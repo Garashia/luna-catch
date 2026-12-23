@@ -1,51 +1,17 @@
 import * as T from 'three';
 import { Tween, Easing } from '../vendor/tween.js';
 import { create as confetti } from '../vendor/confetti.js';
-import { harmonize, harmonyNames } from './harmony.js';
-import { loadDesign, downloadDesign } from './design.js';
-
-import { features, sliders, expressionNames, faceDefaults, normalize, paintFace } from './face.js';
-import {
-  sculptKey,
-  makeFaceTexture,
-  choices,
-  palette,
-  skins,
-  randomize,
-  makeDoll,
-  disposeDoll,
-  presets,
-} from './dolls.js';
+import { loadDesign } from './design.js';
+import { normalize } from './face.js';
+import { sculptKey, makeDoll, disposeDoll, presets, makeFaceTexture } from './dolls.js';
+import { renderPortrait } from './portrait.js';
+import { figureFor, preload, stock, stageFile, persist, forget, releaseUnused } from './figures.js';
+import { openMazat } from './mazat-bridge.js';
 import { lightScene } from './scene.js';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = (s) => document.getElementById(s);
 const icon = (id) => '<svg aria-hidden="true"><use href="#' + id + '"/></svg>';
-const fields = {
-  eyes: '目の形',
-  mouth: '口',
-  brows: '眉',
-  shine: '瞳の光',
-  cheeks: 'チーク',
-  fringe: '前髪',
-  style: '髪型',
-  accessory: '髪飾り',
-  outfit: '服の形',
-  pose: 'ポーズ',
-  skin: '肌',
-  iris: '瞳',
-  hair: '髪',
-  dress: 'メイン',
-  accent: 'さし色',
-};
-const parts = {
-  face: ['eyes', 'mouth', 'brows', 'cheeks'],
-  fine: ['shine', 'iris', 'skin', ...Object.keys(sliders)],
-  hair: ['style', 'fringe', 'accessory', 'hair'],
-  clothes: ['outfit', 'pose', 'dress', 'accent'],
-  finish: [],
-};
-
 function previewRoom(portrait) {
   const scene = new T.Scene(),
     cam = new T.PerspectiveCamera(25, 1, 0.05, 25);
@@ -70,7 +36,7 @@ function previewRoom(portrait) {
       ctx.drawImage(
         portrait(model, angle, zoom > 1 ? 0.018 : 0.088, Math.min(zoom > 1 ? 504 : 384, side)),
         (canvas.width - side) / 2,
-        (canvas.height - side) / 2 + (zoom > 1 ? side * 0.07 : 0),
+        (canvas.height - side) / 2 + (zoom > 1 ? side * (model.figure ? 0.138 : 0.07) : 0),
         side,
         side,
       );
@@ -99,7 +65,7 @@ function previewRoom(portrait) {
       model = makeDoll(cfg);
       scene.add(model);
       signature = next;
-    } else if (paintId !== paint) {
+    } else if (!cfg.figure && paintId !== paint) {
       const mat = model.children.find((m) => m.material.map).material;
       mat.map.dispose();
       mat.map = mat.emissiveMap = makeFaceTexture(cfg);
@@ -111,8 +77,12 @@ function previewRoom(portrait) {
       h = el.clientHeight;
     r.setSize(w, h, false);
     cam.aspect = w / h;
-    cam.position.set(0, zoom > 1 ? 0.405 : 0.61, Math.max(5.67, 4.95 / cam.aspect) / zoom);
-    cam.lookAt(0, zoom > 1 ? 0.325 : 0.12, 0);
+    cam.position.set(
+      0,
+      zoom > 1 ? (cfg.figure ? 0.56 : 0.405) : 0.61,
+      Math.max(5.67, 4.95 / cam.aspect) / zoom,
+    );
+    cam.lookAt(0, zoom > 1 ? (cfg.figure ? 0.49 : 0.325) : 0.12, 0);
     cam.updateProjectionMatrix();
     render();
   }
@@ -196,7 +166,6 @@ export function studioUI(state, audio, onSave, portrait) {
   let party,
     room,
     zoomed = true,
-    tab = 'face',
     slot = 0,
     config,
     mode = '',
@@ -207,6 +176,7 @@ export function studioUI(state, audio, onSave, portrait) {
     party?.reset();
     party = null;
     room?.detach();
+    releaseUnused(state);
     sheet.replaceChildren();
     mode = '';
   }
@@ -234,7 +204,7 @@ export function studioUI(state, audio, onSave, portrait) {
       <div><b>1</b><p><strong>ドールをねらう</strong>レバーをドラッグするか、矢印キー・WASDで前後左右に移動。ドールか操作盤の点をタップすると、その位置へ移動します。</p></div>
       <div><b>2</b><p><strong>奥行きを合わせる</strong>操作盤の水色の照準を、手前のピンクか奥の青い点に合わせます。視点変更（Cキー）で上からも確認できます。</p></div>
       <div><b>3</b><p><strong>アームをおろす</strong>揺れが収まったら CATCH かスペースキー。中心からずれると途中ですべり落ちることも。何度でも挑戦できます。</p></div>
-      <div><b>${icon('wand')}</b><p><strong>ドール工房で着せ替え</strong>顔や服を変えて景品にセット。獲得した姿はコレクションに残ります。右上の数字は獲得した景品枠の数です。記録はこのブラウザに保存されます。</p></div>
+      <div><b>${icon('wand')}</b><p><strong>ドール工房で着せ替え</strong>Mazat で顔や服を変えたり、VRM・GLB を読み込んだりできます。獲得した姿はコレクションに残ります。右上の数字は獲得した景品枠の数です。記録はこのブラウザに保存されます。</p></div>
     </div><button class="primary" id="backToPlay">遊んでみる</button>`,
     );
     $('backToPlay').onclick = close;
@@ -261,224 +231,9 @@ export function studioUI(state, audio, onSave, portrait) {
       preview();
     };
   }
-  function swatch(key) {
-    const line = document.createElement('div');
-    line.className = 'palette';
-    const title = document.createElement('label');
-    title.textContent = fields[key];
-    title.htmlFor = 'color-' + key;
-    const colors = key === 'skin' ? skins : palette;
-    const colorInput = document.createElement('input');
-    colorInput.type = 'color';
-    colorInput.value = config[key];
-    colorInput.id = title.htmlFor;
-    colorInput.title = fields[key] + 'の色を選択';
-    const swatches = document.createElement('div');
-    swatches.className = 'swatches';
-    function update(v) {
-      config[key] = v;
-      colorInput.value = v;
-      for (const b of swatches.children) b.setAttribute('aria-pressed', b.dataset.color === v);
-    }
-    for (const color of colors) {
-      const b = document.createElement('button');
-      b.style.backgroundColor = color;
-      b.dataset.color = color;
-      b.setAttribute('aria-label', fields[key] + ' ' + color);
-      b.onclick = () => {
-        update(color);
-        preview();
-      };
-      swatches.append(b);
-    }
-    colorInput.onchange = () => {
-      update(colorInput.value);
-      preview();
-    };
-    update(config[key]);
-    line.append(title, swatches, colorInput);
-    return line;
-  }
-  function presetButtons() {
-    const grid = document.createElement('div');
-    grid.id = 'expressions';
-    grid.setAttribute('role', 'group');
-    grid.setAttribute('aria-label', '表情の見本');
-    expressionNames.forEach((label, i) => {
-      const button = document.createElement('button'),
-        sample = document.createElement('canvas');
-      sample.width = 180;
-      sample.height = 92;
-      const ctx = sample.getContext('2d');
-      ctx.scale(0.2, 0.2);
-      ctx.translate(-150, -505);
-      paintFace(ctx, {
-        ...config,
-        expression: i,
-        ...faceDefaults(i),
-        eyeSpace: 0,
-        eyeLevel: 0,
-        eyeSize: 0,
-        lipLevel: 0,
-      });
-      button.id = 'expression-' + i;
-      button.append(sample, label);
-      button.onclick = () => {
-        Object.assign(config, { expression: i }, faceDefaults(i));
-        for (const key of parts.face) $('select-' + key).value = config[key];
-        markPreset();
-        preview();
-      };
-      grid.append(button);
-    });
-    return grid;
-  }
-  function markPreset() {
-    const grid = $('expressions');
-    if (!grid) return;
-    [...grid.children].forEach((button, i) => {
-      const base = faceDefaults(i);
-      button.setAttribute(
-        'aria-pressed',
-        Object.keys(base).every((k) => base[k] === config[k]),
-      );
-    });
-  }
-  function range(key) {
-    const label = document.createElement('label');
-    label.className = 'adjust';
-    const input = document.createElement('input'),
-      value = document.createElement('output');
-    input.type = 'range';
-    input.min = -10;
-    input.max = 10;
-    input.id = 'adjust-' + key;
-    input.value = value.textContent = config[key];
-    input.setAttribute('aria-label', sliders[key]);
-    value.htmlFor = input.id;
-    let frame;
-    input.oninput = () => {
-      config[key] = Number(input.value);
-      value.textContent = input.value;
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        if (input.isConnected) preview();
-      });
-    };
-    label.append(sliders[key], input, value);
-    return label;
-  }
-  function finishUI(host) {
-    const initial = { ...config };
-    host.innerHTML = `
-      <div class="themeTitle"><span>髪色に合わせた配色</span><button id="undoTheme">配色を戻す</button></div>
-      <div id="themes"></div>
-      <div class="files">
-        <button id="exportDoll" class="secondary">ZIPで保存</button>
-        <button id="readDoll" class="secondary">設定を開く</button>
-        <input type="file" id="designFile" hidden accept=".zip,.json">
-      </div>
-      <p id="fileInfo" role="status">3Dモデル（GLB）・透過PNG・設定をまとめて保存。ZIPか設定JSONを開くと、この枠で編集できます。</p>`;
-    const note = $('fileInfo');
-    function apply(cfg) {
-      for (const key of ['hair', 'iris', 'dress', 'accent']) config[key] = cfg[key];
-      preview();
-    }
-    harmonyNames.forEach((name, i) => {
-      const cfg = harmonize(initial, i),
-        button = document.createElement('button'),
-        row = document.createElement('span');
-      button.id = 'theme-' + i;
-      for (const key of ['hair', 'iris', 'dress', 'accent']) {
-        const dot = document.createElement('i');
-        dot.style.backgroundColor = cfg[key];
-        row.append(dot);
-      }
-      button.append(row, name);
-      button.setAttribute('aria-pressed', 'false');
-      button.onclick = () => {
-        for (const b of $('themes').children) b.setAttribute('aria-pressed', b === button);
-        apply(cfg);
-      };
-      $('themes').append(button);
-    });
-    $('undoTheme').onclick = () => {
-      for (const b of $('themes').children) b.setAttribute('aria-pressed', 'false');
-      apply(initial);
-    };
-    $('exportDoll').onclick = async (e) => {
-      const button = e.currentTarget;
-      button.disabled = true;
-      note.textContent = '3Dモデルと画像を準備中…';
-      try {
-        await downloadDesign({ ...config, name: config.name.trim() || presets[slot].name });
-        note.textContent = 'ZIPにドールの3Dモデル、透過PNG、設定JSONをまとめました。';
-      } catch (err) {
-        console.error(err);
-        note.textContent = '書き出しに失敗しました。通信状態を確認して再度お試しください。';
-      } finally {
-        button.disabled = false;
-      }
-    };
-    const file = $('designFile');
-    $('readDoll').onclick = () => file.click();
-    file.onchange = async () => {
-      if (!file.files[0]) return;
-      try {
-        const design = await loadDesign(file.files[0]);
-        if (!file.isConnected) return;
-        Object.assign(config, design);
-        $('name').value = config.name;
-        room.front();
-        fieldsUI();
-        preview();
-        $('fileInfo').textContent = '読み込みました。景品にすると、この枠に保存されます。';
-      } catch {
-        note.textContent = '読み込めません。工房で保存したZIPか設定JSONを選んでください。';
-      } finally {
-        file.value = '';
-      }
-    };
-  }
-  function fieldsUI() {
-    const host = $('fields');
-    host.replaceChildren();
-    host.className = tab;
-    $('mix').hidden = tab === 'finish';
-    for (const key of Object.keys(parts)) $(key).setAttribute('aria-pressed', tab === key);
-    if (tab === 'finish') {
-      finishUI(host);
-      return;
-    }
-    $('random').innerHTML =
-      tab === 'fine'
-        ? icon('reset') + '位置と大きさを戻す'
-        : icon('dice') + { face: '顔', hair: '髪', clothes: '服' }[tab] + 'をランダム生成';
-    if (tab === 'face') host.append(presetButtons());
-    for (const key of parts[tab]) {
-      const options = choices[key] || features[key];
-      if (options) {
-        const line = document.createElement('label');
-        line.textContent = fields[key];
-        const list = document.createElement('select');
-        list.id = 'select-' + key;
-        options.forEach((value, i) => list.add(new Option(value, String(i))));
-        list.value = config[key];
-        list.onchange = () => {
-          config[key] = Number(list.value);
-          markPreset();
-          preview();
-        };
-        line.append(list);
-        host.append(line);
-      } else host.append(sliders[key] ? range(key) : swatch(key));
-    }
-    markPreset();
-  }
   function studio() {
-    tab = 'face';
-    zoomed = true;
-    const drafts = state.configs.map((x) => ({ ...x }));
+    zoomed = false;
+    const drafts = state.configs.map((c) => ({ ...c }));
     show(
       'studio',
       icon('wand') + 'ドール工房',
@@ -486,26 +241,89 @@ export function studioUI(state, audio, onSave, portrait) {
       <div class="creator">
         <section class="picture">
           <div class="pager">${arrows}</div>${viewer}
-          <label class="name">名前<input type="text" id="name" maxlength="12" autocomplete="off"></label>
+          <label class="name">名前<input id="name" maxlength="12" type="text" autocomplete="off"></label>
         </section>
-        <section class="tools">
-          <div class="tabs"><button id="face">表情</button><button id="fine">微調整</button><button id="hair">ヘア</button><button id="clothes">衣装</button><button id="finish">配色・出力</button></div>
-          <div id="fields"></div>
-          <div class="mix" id="mix"><button class="secondary" id="random"></button><button class="secondary" id="original" title="このドール全体を初期に戻す">全体を戻す</button></div>
+        <section class="rack">
+          <div class="pickLabel"><strong>景品の位置</strong><button id="resetStock">初期の姿に戻す</button></div>
+          <div id="slots"></div>
+          <div class="openRow">
+            <button id="editMazat">${icon('wand')}<span>Mazat で編集</span></button>
+            <button id="newMazat">＋ 新規</button>
+          </div>
+          <div class="transfer"><button id="readModel">ファイルを開く</button><button id="projectFile">編集データを保存</button></div>
+          <input type="file" id="assetFile" accept=".vrm,.glb,.json,.zip" hidden>
+          <p id="rackMsg" role="status"></p>
         </section>
       </div>
       <button id="save" class="primary">このドールを景品にする</button>`,
     );
+    const msg = $('rackMsg'),
+      picker = $('assetFile'),
+      save = $('save');
+    const live = () => modal.open && msg.isConnected;
+    let working = false;
+    function busy(value) {
+      working = value;
+      for (const el of sheet.querySelectorAll('button, input')) el.disabled = value;
+      if (!value) refreshActions();
+    }
+    function refreshActions() {
+      const project = figureFor(config)?.project;
+      $('editMazat').disabled = !project || !!portrait;
+      $('newMazat').disabled = !!portrait;
+      $('projectFile').disabled = !project;
+      $('editMazat').title = project ? '顔・髪型・衣装を編集' : '編集用のプロジェクトがありません';
+    }
+    const slots = [];
+    function redraw(i) {
+      const b = slots[i];
+      b.replaceChildren();
+      const d = drafts[i];
+      if (stock.includes(d.figure)) {
+        const pic = document.createElement('img');
+        pic.src = new URL('../assets/figures/' + d.figure + '.webp', import.meta.url).href;
+        pic.alt = '';
+        b.append(pic);
+      } else {
+        b.append(renderPortrait(d, 0, 0.03, 128));
+      }
+      const name = document.createElement('span');
+      name.textContent = d.name;
+      b.append(name);
+      b.style.setProperty('--doll', d.hair + '55');
+      b.setAttribute('aria-label', (i < 4 ? '手前' : '奥') + ((i % 4) + 1) + ' ' + d.name);
+    }
     function choose(i) {
+      if (working) return;
       slot = (i + 8) % 8;
       config = drafts[slot];
       $('name').value = config.name;
       $('number').textContent = (slot < 4 ? '手前' : '奥') + '　' + ((slot % 4) + 1) + ' / 4';
+      slots.forEach((b, k) => b.setAttribute('aria-pressed', k === slot));
+      msg.textContent = figureFor(config)?.project
+        ? '顔・髪・衣装を編集できます。ファイルは VRM、GLB、.avatar.json に対応。'
+        : 'VRM・GLB は完成モデルです。再編集には .avatar.json を開いてください。';
+      if (portrait)
+        msg.textContent =
+          '軽量表示中です。VRM・GLB は読み込めます。Mazat の編集には WebGL 2 が必要です。';
+      if (config.figure && !figureFor(config))
+        msg.textContent = 'モデルを読み込めないため代替の姿で表示中です。';
+      refreshActions();
       room.front();
-      fieldsUI();
       preview();
     }
-    $('name').oninput = (e) => (config.name = e.target.value);
+    drafts.forEach((d, i) => {
+      const b = document.createElement('button');
+      b.id = 'slot-' + i;
+      b.onclick = () => choose(i);
+      $('slots').append(b);
+      slots.push(b);
+      redraw(i);
+    });
+    $('name').oninput = (e) => {
+      config.name = e.target.value;
+      slots[slot].lastChild.textContent = config.name;
+    };
     $('prev').onclick = () => choose(slot - 1);
     $('next').onclick = () => choose(slot + 1);
     const zoom = document.createElement('button');
@@ -515,35 +333,105 @@ export function studioUI(state, audio, onSave, portrait) {
       preview();
     };
     $('showcase').append(zoom);
-    for (const key of Object.keys(parts))
-      $(key).onclick = () => {
-        if (tab === key) return;
-        const isFace = (k) => k === 'face' || k === 'fine';
-        if (isFace(key) !== isFace(tab)) zoomed = isFace(key);
-        tab = key;
-        fieldsUI();
-        preview();
-      };
-    $('random').onclick = () => {
-      if (tab === 'fine') {
-        for (const key in sliders) config[key] = 0;
-        fieldsUI();
-        preview();
-        return;
+    async function load(job) {
+      if (working) return;
+      busy(true);
+      msg.textContent = 'モデルを準備中…';
+      try {
+        const next = await job();
+        if (!live()) {
+          releaseUnused(state);
+          return;
+        }
+        if (!next) {
+          msg.textContent = '編集内容を変更せずに戻りました。';
+          return;
+        }
+        busy(false);
+        drafts[slot] = next;
+        redraw(slot);
+        choose(slot);
+        msg.textContent = 'プレビューを更新しました。下のボタンでこの枠に保存できます。';
+      } catch (e) {
+        if (live())
+          msg.textContent = /[ぁ-んァ-ン一-龠]/.test(e.message)
+            ? e.message
+            : '読み込めません。画像を含む VRM・GLB か編集データを選んでください。';
+      } finally {
+        if (live()) busy(false);
       }
-      audio.play('dice');
-      config = drafts[slot] = randomize(config, tab);
-      fieldsUI();
-      preview();
+    }
+    async function useFile(blob, project, name) {
+      const figure = await stageFile(blob, project);
+      return { ...config, figure, name: name?.trim().slice(0, 12) || config.name };
+    }
+    async function edit(project) {
+      if (portrait)
+        throw Error('Mazat での編集には WebGL 2 が必要です。VRM・GLB の読み込みは利用できます。');
+      const result = await openMazat(project);
+      if (result && live()) return useFile(result.blob, result.project, result.project.name);
+    }
+    $('editMazat').onclick = () =>
+      load(() =>
+        edit({ ...figureFor(config).project, name: config.name.trim() || presets[slot].name }),
+      );
+    $('newMazat').onclick = () => load(() => edit(null));
+    $('projectFile').onclick = () => {
+      const project = {
+        ...figureFor(config).project,
+        name: config.name.trim() || presets[slot].name,
+      };
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(
+        new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }),
+      );
+      link.download = project.name.replace(/[^\wぁ-んァ-ヶー一-龠-]/gu, '_') + '.avatar.json';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
     };
-    $('original').onclick = () => {
-      drafts[slot] = normalize(presets[slot]);
-      choose(slot);
+    $('readModel').onclick = () => picker.click();
+    picker.onchange = () => {
+      const [file] = picker.files;
+      picker.value = '';
+      if (!file) return;
+      load(async () => {
+        if (file.size > 48 * 1024 * 1024)
+          throw Error('ファイルが大きすぎます。VRM・GLB は32 MBまでです。');
+        if (/\.json$/i.test(file.name)) {
+          const json = JSON.parse(await file.text());
+          if (json.version === 1 && typeof json.base === 'string') return edit(json);
+        }
+        if (/\.(json|zip)$/i.test(file.name)) return loadDesign(file);
+        return useFile(file, null, file.name.replace(/\.[^.]+$/, ''));
+      });
     };
-    $('save').onclick = () => {
+    $('resetStock').onclick = () =>
+      load(async () => {
+        await preload(stock[slot]);
+        return { ...normalize(presets[slot]), figure: stock[slot] };
+      });
+    save.onclick = async () => {
+      if (working) return;
       config.name = config.name.trim() || presets[slot].name;
-      onSave(slot, { ...config });
-      close();
+      busy(true);
+      msg.textContent = '保存中…';
+      try {
+        const prev = state.configs[slot].figure;
+        await persist(config.figure);
+        if (!live()) {
+          forget(config.figure, state).catch(() => {});
+          return;
+        }
+        const stored = onSave(slot, { ...config });
+        close();
+        if (stored && prev !== config.figure) forget(prev, state).catch(() => {});
+      } catch {
+        if (live()) {
+          busy(false);
+          msg.textContent =
+            'この端末に保存できませんでした。ブラウザの保存容量を確認してください。';
+        }
+      }
     };
     choose(slot);
   }
@@ -569,15 +457,29 @@ export function studioUI(state, audio, onSave, portrait) {
     </div>
     <button class="primary" id="again">もう一度遊ぶ</button>`,
     );
-    const showPrize = (i) => {
+    const showPrize = async (i) => {
       item = (i + records.length) % records.length;
       const data = records[item];
       config = data.config;
       $('prizeName').textContent = config.name;
       $('number').textContent = item + 1 + ' / ' + records.length;
       $('times').textContent = '獲得数 × ' + data.total;
+      if (config.figure && !figureFor(config)) {
+        room.detach();
+        $('times').textContent = '読み込み中…';
+        try {
+          await preload(config.figure);
+        } catch {
+          if (config === data.config && $('times'))
+            $('times').textContent = 'この端末にモデルがありません';
+          return;
+        }
+        if (!open() || config !== data.config || !$('times')) return;
+        $('times').textContent = '獲得数 × ' + data.total;
+      }
       room.front();
       preview();
+      releaseUnused(state, config.figure);
     };
     showPrize(index);
     $('prev').onclick = () => showPrize(item - 1);

@@ -1,3 +1,4 @@
+import { stock, prepareRack } from './figures.js';
 import { presets, choices } from './dolls.js';
 import { normalize } from './face.js';
 import { createGame, LIMITS } from './physics.js';
@@ -14,23 +15,35 @@ const valid = (cfg) =>
   cfg &&
   typeof cfg.name === 'string' &&
   ['hair', 'dress', 'iris', 'skin', 'accent'].every((k) => /^#[a-f0-9]{6}$/i.test(cfg[k])) &&
-  Object.keys(choices).every((k) => k === 'fringe' || (Number.isInteger(cfg[k]) && choices[k][cfg[k]]));
+  Object.keys(choices).every(
+    (k) => k === 'fringe' || (Number.isInteger(cfg[k]) && choices[k][cfg[k]]),
+  );
 // A v1 save included every slot, even untouched presets. Keep custom ink and
 // prizes verbatim, but let pristine shop windows show the new sample dolls.
 function restore(config, slot) {
   const preset = presets[slot];
-  if (!valid(config)) return normalize(preset);
+  const fresh = { ...normalize(preset), figure: stock[slot] };
+  if (!valid(config)) return fresh;
+  const defaults = normalize(preset);
+  if (!config.figure && Object.keys(defaults).every((k) => defaults[k] === config[k])) return fresh;
   if (config.fringe === undefined) {
     const legacy = {
       ...preset,
-      skin: ['#ffe1ce', '#ffe8d9', '#ffd4b7', '#ffe8d9', '#ffe1ce', '#ffe1ce', '#d89370', '#ffe8d9'][
-        slot
-      ],
+      skin: [
+        '#ffe1ce',
+        '#ffe8d9',
+        '#ffd4b7',
+        '#ffe8d9',
+        '#ffe1ce',
+        '#ffe1ce',
+        '#d89370',
+        '#ffe8d9',
+      ][slot],
       expression: [0, 4, 2, 3, 0, 1, 5, 1][slot],
       hair: slot === 0 ? '#ff94b5' : preset.hair,
       iris: ['#b83f84', '#277ccf'][slot] ?? preset.iris,
     };
-    if (Object.keys(config).every((key) => config[key] === legacy[key])) return normalize(preset);
+    if (Object.keys(config).every((key) => config[key] === legacy[key])) return fresh;
   }
   return normalize(config);
 }
@@ -69,6 +82,7 @@ function sync(save = true) {
   if (save)
     try {
       localStorage.setItem(storeKey, JSON.stringify(state));
+      return true;
     } catch {
       $('notice').textContent = 'この環境では記録を保存できません';
       clearTimeout(noticeTimer);
@@ -98,7 +112,11 @@ async function run() {
     viewTime = 0,
     resizeFrame = 0;
   const guide = $('guide');
-  const [A] = await Promise.all([factory, document.fonts.ready]);
+  const [A, missing] = await Promise.all([
+    factory,
+    prepareRack(state.configs),
+    document.fonts.ready,
+  ]);
   const supportsGL = canvas.getContext('webgl2', {
     antialias: true,
     powerPreference: 'high-performance',
@@ -113,11 +131,12 @@ async function run() {
     (slot, cfg) => {
       state.configs[slot] = cfg;
       stage.replace(slot, cfg);
-      sync();
+      const stored = sync();
       dirty = true;
       const doll = game.dolls[slot];
       target = [doll.x, doll.z];
       flash(cfg.name + ' をセットしました', 1460);
+      return stored;
     },
     compact?.renderPortrait,
   );
@@ -155,7 +174,9 @@ async function run() {
         const config = { ...state.configs[id] };
         const i = state.collection.findIndex(
           (rec) =>
-            rec.slot === id && Object.keys(config).every((key) => config[key] === rec.config[key]),
+            rec.slot === id &&
+            rec.config.figure === config.figure &&
+            Object.keys(config).every((key) => config[key] === rec.config[key]),
         );
         const data = i >= 0 ? state.collection.splice(i, 1)[0] : { slot: id, config, total: 0 };
         data.total++;
@@ -388,7 +409,13 @@ async function run() {
       setGuide(queued ? '位置合わせ中' : matched ? 'つかむチャンス！' : 'レバーでねらおう');
     }
     audio.motor(
-      ui.open() ? 0 : game.phase === 'carry' ? 0.85 : game.phase === 'return' ? 0.54 : Math.hypot(x, z),
+      ui.open()
+        ? 0
+        : game.phase === 'carry'
+          ? 0.85
+          : game.phase === 'return'
+            ? 0.54
+            : Math.hypot(x, z),
     );
     viewTime = Math.max(0, viewTime - dt);
     // Static controls can retain their last frame while waiting for input.
@@ -410,6 +437,7 @@ async function run() {
   sync(false);
   animate(performance.now());
   $('loading').classList.add('done');
+  if (missing) flash('読み込めなかった景品は代替の姿で表示中です', 5000);
   if (location.hash === '#studio') ui.studio();
   function frame(time) {
     animate(time);

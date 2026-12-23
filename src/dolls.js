@@ -1,3 +1,4 @@
+import { figureFor } from './figures.js';
 // All coordinates are in cabinet units. Front = +Z, with the grab pivot near the chin.
 import * as THREE from 'three';
 
@@ -216,7 +217,9 @@ class Surface {
       const [p, a, b] = frames[Math.round(t * steps)],
         X = sin(u),
         Z = cos(u);
-      const lum = hair ? (0.57 + 0.32 * max(Z, 0) + 0.111 * sin(PI * t)) * (1 - 0.28 * pow(t, 4)) : 0.94;
+      const lum = hair
+        ? (0.57 + 0.32 * max(Z, 0) + 0.111 * sin(PI * t)) * (1 - 0.28 * pow(t, 4))
+        : 0.94;
       return [p.x + a.x * X + b.x * Z, p.y + a.y * X + b.y * Z, p.z + a.z * X + b.z * Z, c, lum];
     });
   }
@@ -232,7 +235,12 @@ class Surface {
         X = cos(u) * size;
         Y = sin(u) * size;
       }
-      return [x + X * cos(a) - Y * sin(a), y + X * sin(a) + Y * cos(a), z + r * (t - 0.5) * 0.62, c];
+      return [
+        x + X * cos(a) - Y * sin(a),
+        y + X * sin(a) + Y * cos(a),
+        z + r * (t - 0.5) * 0.62,
+        c,
+      ];
     });
   }
   bow(c, x, y, z, s = 1, a = 0, button = gold) {
@@ -805,7 +813,19 @@ function decorateHair(m, cfg) {
 
 // Build the clothing as a continuous rippled shell. The interior curls inward at
 // both ends and a second tier of scallops sits immediately below the hem.
-function frill(m, c, top, bottom, start, end, folds, amp, oval = 0.86, border = ivory, scallop = 0.017) {
+function frill(
+  m,
+  c,
+  top,
+  bottom,
+  start,
+  end,
+  folds,
+  amp,
+  oval = 0.86,
+  border = ivory,
+  scallop = 0.017,
+) {
   // The border follows the same fold as the main fabric, with a bevel at the hem.
   const rows = [
     [1, 0, c],
@@ -827,7 +847,13 @@ function frill(m, c, top, bottom, start, end, folds, amp, oval = 0.86, border = 
     const wave = cos(folds * (u + 0.052 * (1 - v)));
     const r = t === 0 ? 0.001 : start + (end - start) * sin(v * 1.36) + trim + amp * wave * v;
     const y = top + (bottom - top) * v - scallop * pow(v, 3) * (0.5 + 0.5 * wave);
-    return [r * sin(u), y, 0.016 + r * oval * cos(u), paint, 0.85 + 0.11 * wave * v + 0.07 * (1 - v)];
+    return [
+      r * sin(u),
+      y,
+      0.016 + r * oval * cos(u),
+      paint,
+      0.85 + 0.11 * wave * v + 0.07 * (1 - v),
+    ];
   });
 }
 function shoes(m, cfg, s, d, a) {
@@ -1094,7 +1120,19 @@ function makeOutfit(m, cfg) {
     frill(m, a, -0.406, -0.56, 0.188, r + 0.004, folds, 0.018, 0.85, a, 0.012);
     frill(m, d, -0.367, -0.532, 0.188, r, folds, 0.018, 0.85, sailor ? ivory : a, 0.012);
     if (princess || k === 0) {
-      frill(m, princess ? a : pastel, -0.374, -0.455, 0.204, r - 0.043, 8, 0.018, 0.85, ivory, 0.034);
+      frill(
+        m,
+        princess ? a : pastel,
+        -0.374,
+        -0.455,
+        0.204,
+        r - 0.043,
+        8,
+        0.018,
+        0.85,
+        ivory,
+        0.034,
+      );
       for (let j = -2; j <= 2; j++) {
         const u = (j * PI) / 4;
         m.ell(
@@ -1154,6 +1192,7 @@ function makeOutfit(m, cfg) {
 
 // Face paint can be edited without rebuilding the sculpt and its baked lighting.
 export function sculptKey(config) {
+  if (figureFor(config)) return config.figure;
   return JSON.stringify(
     ['hair', 'skin', 'style', 'fringe', 'accessory', 'outfit', 'pose', 'dress', 'accent'].map(
       (k) => config[k],
@@ -1161,6 +1200,13 @@ export function sculptKey(config) {
   );
 }
 export function makeDoll(config = presets[0]) {
+  const external = figureFor(config);
+  if (external) {
+    const doll = external.model.clone(true);
+    doll.userData.sharedPrize = true;
+    doll.name = config.name;
+    return doll;
+  }
   const cfg = normalize({ ...presets[0], ...config });
   const root = new THREE.Group();
   root.name = cfg.name;
@@ -1179,6 +1225,7 @@ export function makeDoll(config = presets[0]) {
 }
 
 export function disposeDoll(object) {
+  if (object.userData.sharedPrize) return;
   object.traverse((node) => {
     if (!node.isMesh) return;
     node.geometry.dispose();

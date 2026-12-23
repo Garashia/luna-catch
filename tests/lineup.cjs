@@ -13,6 +13,7 @@ const fs = require('node:fs');
     );
     await page.goto(process.env.TARGET || 'http://127.0.0.1:8060/');
     const img = await page.evaluate(async () => {
+      const { preload, stock } = await import('./src/figures.js');
       const T = await import('three'),
         { lightScene } = await import('./src/scene.js'),
         { makeDoll, disposeDoll, presets } = await import('./src/dolls.js');
@@ -65,7 +66,8 @@ const fs = require('node:fs');
         g.fillStyle = shadow;
         g.fillRect(-130, -130, 260, 260);
         g.restore();
-        const doll = makeDoll(config);
+        await preload(stock[index]);
+        const doll = makeDoll({ ...config, figure: stock[index] });
         doll.rotation.y = [0.12, -0.13, 0.09, -0.17, 0.18, 0.03, -0.18, -0.12][index];
         scene.add(doll);
         renderer.render(scene, camera);

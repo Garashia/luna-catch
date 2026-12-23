@@ -1,6 +1,6 @@
 @font-face {
   font-family: Round;
-  src: url(../assets/rounded.woff?v=3);
+  src: url(../assets/rounded.woff?v=4);
   font-display: swap;
   font-weight: 100 1000;
 }
@@ -1385,5 +1385,234 @@ input[type='color']::-webkit-color-swatch {
   }
   #themes i {
     width: 1.55em;
+  }
+}
+
+/* Slot selection belongs to Luna Catch. Character editing lives in Mazat. */
+.rack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  justify-content: center;
+  min-width: 0;
+}
+.pickLabel,
+.openRow,
+.transfer,
+.editorBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.pickLabel strong {
+  color: #603c88;
+  font-size: 1.06em;
+}
+#resetStock {
+  background: transparent;
+  color: #995480;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  padding: 4px 0;
+  font-size: 0.84em;
+}
+#slots {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+#slots button {
+  padding: 0;
+  display: block;
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(145deg, #ffffff, var(--doll));
+  border: 2px solid #eedce9;
+  border-radius: 16px;
+  color: #542f70;
+  aspect-ratio: 1.06;
+}
+#slots button:hover {
+  border-color: #ff9cc8;
+}
+#slots button[aria-pressed='true'] {
+  border-color: #eb4b8f;
+  box-shadow: 0 0 0 2px #ffc6e1;
+}
+#slots button[aria-pressed='true'] span {
+  background: #e74585;
+  color: white;
+}
+#slots img,
+#slots canvas {
+  width: 100%;
+  height: 74%;
+  display: block;
+  object-fit: contain;
+}
+#slots canvas {
+  object-fit: cover;
+  object-position: 50% 24%;
+}
+#slots span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: #ffffffb8;
+  font-size: 0.78em;
+  padding: 0 3px;
+  height: 26%;
+  line-height: 1.62;
+}
+.openRow button,
+.transfer button {
+  flex: auto;
+  border-radius: 14px;
+  background: #efe6fa;
+  color: #74499b;
+  padding: 11px 4px;
+}
+.openRow button {
+  font-size: 1.04em;
+}
+#editMazat {
+  background: linear-gradient(125deg, #5e478f, #8b5ab2);
+  color: white;
+  gap: 0.48em;
+}
+#editMazat svg {
+  width: 1.15em;
+  height: 1.15em;
+}
+.transfer button {
+  background: white;
+  color: #804c86;
+  border: 2px solid #eedbed;
+  font-size: 0.86em;
+}
+.rack button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+#rackMsg {
+  min-height: 3em;
+  font-size: 0.83em;
+  line-height: 1.5;
+  text-align: left;
+  color: #805b83;
+  margin: 0;
+}
+#editorWindow {
+  inset: 0;
+  overscroll-behavior: contain;
+  box-shadow: none;
+  color: #fff;
+  max-width: none;
+  width: 100vw;
+  max-height: none;
+  height: 100dvh;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: #17141d;
+  animation: none;
+}
+#editorWindow[open] {
+  display: flex;
+  flex-direction: column;
+}
+.editorBar {
+  flex: none;
+  font-size: 13px;
+  background: #342343;
+  padding: max(6px, env(safe-area-inset-top)) 13px 6px;
+  gap: 16px;
+}
+.editorBar strong {
+  font:
+    700 20px Fred,
+    sans-serif;
+  color: #ffb8d9;
+}
+.editorBar span {
+  font-weight: 600;
+  font-size: 12px;
+  color: #fff1fa;
+  margin-right: auto;
+}
+.editorBar button {
+  color: #fff;
+  background: #674c7f;
+  padding: 7px 16px;
+  border-radius: 10px;
+  flex: none;
+}
+#editorWindow iframe {
+  display: block;
+  border: 0;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  background: #15141a;
+}
+@media (max-width: 695px) {
+  .rack {
+    gap: 10px;
+  }
+  #slots {
+    gap: 6px;
+  }
+  #slots button {
+    border-radius: 12px;
+    aspect-ratio: 1.17;
+  }
+  #slots span {
+    font-size: 11px;
+    line-height: 1.4;
+  }
+  .studio .picture #showcase {
+    height: clamp(155px, 25dvh, 285px);
+    min-height: 148px;
+  }
+  .studio #sheet {
+    padding: 9px 13px 14px;
+  }
+  .studio h2 {
+    margin: 0 0 8px;
+  }
+  .studio #save {
+    margin: 8px auto 4px;
+  }
+  .editorBar {
+    gap: 10px;
+    padding-inline: 10px;
+  }
+  .editorBar span {
+    font-size: 11px;
+  }
+  .editorBar button {
+    padding: 7px 10px;
+  }
+  #editMazat,
+  .openRow button,
+  .transfer button {
+    padding: 9px 4px;
+  }
+}
+@media (max-width: 360px) {
+  .editorBar strong {
+    display: none;
+  }
+  .rack {
+    gap: 7px;
+  }
+  #slots span {
+    font-size: 10px;
+  }
+  #slots button {
+    aspect-ratio: 1.03;
   }
 }

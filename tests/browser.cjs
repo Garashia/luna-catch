@@ -53,56 +53,34 @@ const assert = require('node:assert/strict');
     await snap('small');
     await check('#preview');
     await check('#name');
-    await tap('#random');
-    await tap('#expression-2');
-    assert.equal(await p.inputValue('#select-eyes'), '4');
-    await p.selectOption('#select-mouth', '2');
+    await check('#editMazat');
+    assert.equal(await p.locator('#slots button').count(), 8);
+    await tap('#slot-1');
+    assert.equal(await p.inputValue('#name'), 'そらみ');
+    await tap('#prev');
     await tap('#zoom');
-    assert.equal(await p.textContent('#zoom'), '顔アップ');
+    assert.equal(await p.textContent('#zoom'), '全身を見る');
     await tap('#zoom');
-    await tap('#fine');
-    await check('#adjust-lipLevel');
-    await p.selectOption('#select-shine', '2');
-    await p.focus('#adjust-eyeSize');
-    await p.keyboard.press('ArrowRight');
-    assert.equal(await p.inputValue('#adjust-eyeSize'), '1');
-    await snap('fine');
-    await tap('#hair');
-    await p.selectOption('#select-fringe', '2');
-    await tap('#clothes');
-    await tap('#random');
-    await p.selectOption('#select-outfit', '3');
-    await p.selectOption('#select-pose', '1');
-    await p.fill('#name', 'シャーベット');
-    await snap('outfit');
-    await tap('#finish');
-    await tap('#theme-2');
-    await check('#exportDoll');
-    await snap('theme');
-    const download = p.waitForEvent('download', { timeout: 30000 });
-    await tap('#exportDoll');
-    const zip = await download;
-    assert.ok(zip.suggestedFilename().endsWith('.zip'));
-    await tap('#theme-0');
-    await p.fill('#name', '編集を復元');
-    await p.setInputFiles('#designFile', {
-      name: 'doll.zip',
-      mimeType: 'application/zip',
-      buffer: require('node:fs').readFileSync(await zip.path()),
-    });
-    await p.waitForFunction(() => document.getElementById('name').value === 'シャーベット');
-    await p.setInputFiles('#designFile', {
-      name: 'invalid.json',
-      mimeType: 'application/json',
-      buffer: Buffer.from('{}'),
+    const download = p.waitForEvent('download');
+    await tap('#projectFile');
+    const project = await download;
+    const recipe = JSON.parse(require('node:fs').readFileSync(await project.path(), 'utf8'));
+    assert.equal(recipe.name, 'ももね');
+    assert.equal(recipe.build, 'Chibi');
+    assert.equal(recipe.values.eyeSize, 17);
+    await p.setInputFiles('#assetFile', {
+      name: 'invalid.glb',
+      mimeType: 'model/gltf-binary',
+      buffer: Buffer.from('invalid'),
     });
     await p.waitForFunction(() =>
-      document.getElementById('fileInfo').textContent.includes('読み込めません'),
+      document.getElementById('rackMsg').textContent.includes('選んでください'),
     );
+    await p.fill('#name', 'シャーベット');
     await tap('#save');
+    await p.waitForSelector('#modal[open]', { state: 'hidden' });
     const d = (await state()).configs[0];
-    assert(d.eyes === 4 && d.mouth === 2 && d.shine === 2 && d.eyeSize === 1 && d.fringe === 2);
-    assert(d.name === 'シャーベット' && d.pose === 1 && d.outfit === 3);
+    assert(d.name === 'シャーベット' && d.figure === 'momone');
     await tap('#catch');
     await p.waitForSelector('#modal.award[open]', { timeout: 55000 });
     await p.waitForTimeout(500);
@@ -162,16 +140,16 @@ const assert = require('node:assert/strict');
     await tap('#dismiss');
     await tap('#studio');
     assert.equal(await p.inputValue('#name'), 'こはる');
-    assert.equal(await p.inputValue('#select-mouth'), '2');
+    assert(await p.isDisabled('#editMazat'));
     await tap('#save');
     const legacyState = await state();
     assert.equal(legacyState.configs[0].fringe, 0);
     assert.equal(legacyState.collection[0].config.hair, '#524578');
     assert.equal(legacyState.collection[0].total, 2);
-    await p.goto((process.env.TARGET || 'http://127.0.0.1:8060/') + '?v=3#studio');
+    await p.goto((process.env.TARGET || 'http://127.0.0.1:8060/') + '?v=4#studio');
     await load();
     await p.waitForSelector('#modal.studio[open]');
-    console.log('PASS themes, download, restore, legacy, deep link');
+    console.log('PASS prize slots, download, restore, legacy, deep link');
     console.log('PASS browser editor, win, reload, mute, gallery, miss, radar, second win, camera');
     assert.deepEqual(errors, []);
   } finally {

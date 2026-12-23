@@ -1,3 +1,5 @@
+import { figureFor } from './figures.js';
+import { prizePortrait } from './prize-portrait.js';
 // CPU renderer used when the browser cannot create a WebGL context. The same
 // doll sculpt, face paint and baked contact shading are used in both paths.
 import { makeDoll, disposeDoll, sculptKey, makeFaceTexture } from './dolls.js';
@@ -101,7 +103,8 @@ function project(part, yaw, pitch, size) {
     const factor = texture ? 1 : 255;
     screen[j + 3] = factor * display(color[i] * diffuse + spec);
     screen[j + 4] = factor * display(color[i + 1] * (diffuse - 0.047 * (1 - ny)) + spec);
-    screen[j + 5] = factor * display(color[i + 2] * (diffuse - 0.034 * (1 - ny) + 0.035 * rim) + spec);
+    screen[j + 5] =
+      factor * display(color[i + 2] * (diffuse - 0.034 * (1 - ny) + 0.035 * rim) + spec);
     if (texture) {
       screen[j + 6] = uv[v] * (texture.width - 1);
       screen[j + 7] = (1 - uv[v + 1]) * (texture.height - 1);
@@ -175,6 +178,8 @@ let buffer, depth, scratch, paint;
 
 /** Positive yaw turns the doll toward screen right. Pitch is the camera elevation. */
 export function renderPortrait(config, yaw = 0, pitch = 0.1, size = 288) {
+  const asset = figureFor(config);
+  if (asset) return prizePortrait(asset.model, yaw, pitch, size);
   size = Math.max(1, Math.round(size));
   const resolution = size <= 512 ? size * 2 : size;
   if (!scratch) {
