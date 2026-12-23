@@ -1,0 +1,15 @@
+{
+  "name": "luna-catch",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Luna Catch! — Original doll workshop and 3D crane game",
+  "scripts": {
+    "start": "python3 -m http.server 8060 --bind 127.0.0.1",
+    "test": "node --test tests/*.mjs",
+    "test:browser": "node tests/browser.cjs"
+  },
+  "devDependencies": {
+    "three": "0.180.0",
+    "playwright": "1.56.1"
+  }
+}
