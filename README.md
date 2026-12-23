@@ -1,8 +1,10 @@
 # Luna Catch! 🌙
 
-[**ブラウザで遊ぶ**](https://garashia.github.io/luna-catch/) · [ドールの造形と生成コード](DOLLS.md) · [物理演算と実機の資料](PHYSICS.md)
+[**ブラウザで遊ぶ**](https://garashia.github.io/luna-catch/) · [工房を開く](https://garashia.github.io/luna-catch/?v=3#studio) · [ドールの造形と生成コード](DOLLS.md) · [物理演算と実機の資料](PHYSICS.md)
 
 月と星のクレーンに、オリジナルドールが8体。顔や服を作り替え、狙った姿でキャッチできます。獲得後のドールはコレクションで回して鑑賞できます。
+
+![ももね、そらみ、みつ、すみれ、しずく、こべに、こはく、るり](assets/lineup.webp)
 
 ## 遊び方
 
@@ -22,10 +24,17 @@
 
 上部の杖のボタンから開き、手前・奥の計8枠から変更先を選びます。プレビューは左右にドラッグして回せます。
 
-- **顔・ヘア** では表情、髪型、髪飾り、髪色、瞳、肌を調整します。
-- **お洋服** では服の形、ポーズ、メインの色とさし色を調整します。
-- 両タブのランダム生成は独立しています。配色見本の横の四角いボタンで好きな色を指定できます。
-- **このドールを景品にする** で、表示中の1枠を保存します。過去に獲得した姿はコレクションに残ります。
+- **表情** では8つの見本から選び、目の形、口、眉、チークを個別に変更できます。
+- **微調整** では目の大きさ、間隔、高さ、口の高さ、瞳の光、瞳と肌の色を調整できます。「全身を見る」と「顔アップ」で表示を切り替えます。
+- **ヘア** では髪型、前髪、髪飾り、髪色を選べます。
+- **衣装** では服の形、ポーズ、メインの色とさし色を調整します。
+- **配色・出力** では髪色をもとに、ミルキー、ベリー、夜空、レトロの4案を作ります。色見本は左から髪、瞳、服、差し色の順です。「配色を戻す」でこのタブを開いたときの配色に戻せます。
+- 表情・ヘア・衣装のランダム生成は独立しています。「全体を戻す」は選択中の1体を初期設定に戻します。
+- **このドールを景品にする** で、表示中の1枠を保存します。他の枠の下書きは工房を閉じると消えます。
+
+「ZIPで保存」で、編集中のドールを端末に書き出せます。静止モデル `doll.glb` には顔のテクスチャを内蔵しています。リグやアニメーションは付いていません。背景透過の正面画像 `portrait.png` は1024×1024、設定ファイル `design.json` には名前や配色などが入ります。別の端末でも「設定を開く」から ZIP または JSON を選ぶと、現在の枠に読み込めます。設定の処理はブラウザ内で完結します。
+
+旧版の獲得数とカスタム設定を引き継ぎ、全ドールを新しい造形で表示します。過去の画像自体は保存していません。
 
 カウンターは獲得済みの景品枠数です。同じ枠でも名前や見た目が異なると別のドールとして記録し、同じ設定なら獲得数を増やします。ドールの設定、履歴、音のオン・オフはブラウザの localStorage に保存されます。サイトデータを消すと記録も消えます。端末間での自動同期はありません。
 
@@ -33,6 +42,8 @@
 
 | ファイル | 内容 |
 | --- | --- |
+| [face.js](src/face.js) · [harmony.js](src/harmony.js) | 目や口の描画、顔の編集項目、配色生成 |
+| [export.js](src/export.js) · [design.js](src/design.js) | GLB・PNG・設定の書き出し、ZIP・JSONの読み込み |
 | [dolls.js](src/dolls.js) | 球面に沿う毛束、顔の描画、服のひだ、ポーズを生成。近接陰影を頂点色に焼き込み、半光沢の素材で描画 |
 | [studio.js](src/studio.js) | 顔と衣装の生成画面、回転プレビュー、コレクション |
 | [scene.js](src/scene.js) · [claw.js](src/claw.js) | トゥーン調の筐体とアーム、伸縮するコイル、星空の背面パネル、ボールプール、カメラ |
@@ -72,9 +83,10 @@ npm test
 npx playwright install chromium
 npm run test:browser
 CPU=1 npm run test:browser
+node tests/export.cjs
 ```
 
-軽量表示用の素材は、同じサーバーの起動中に `node tests/bake.cjs` で再生成できます。
+軽量表示用の素材は同じサーバーの起動中に `node tests/bake.cjs`、8体の一覧画像は `node tests/lineup.cjs` で再生成できます。
 
 ## 配信とライセンス
 
@@ -82,7 +94,11 @@ GitHub Pages の `main` ブランチ直下から配信します。サブパス�
 
 | 同梱物 | 入手元とライセンス |
 | --- | --- |
-| Three.js r180、本体とアドオン3種 | [Three.js](https://github.com/mrdoob/three.js/tree/r180) · [MIT](vendor/three-LICENSE) |
+| Three.js r180、本体とアドオン4種 | [Three.js](https://github.com/mrdoob/three.js/tree/r180) · [MIT](vendor/three-LICENSE) |
 | Ammo.js、WebAssembly バイナリ | [Three.js r180 同梱版](https://github.com/mrdoob/three.js/tree/r180/examples/jsm/libs) · [zlib](vendor/ammo-LICENSE) |
+| Culori 4.0.2 · 色の変換と調整 | [Culori](https://github.com/danburzo/culori) · [MIT](vendor/culori-LICENSE) |
+| fflate 0.8.2 · ZIP書き出しと設定の読み戻し | [fflate](https://github.com/101arrowz/fflate) · [MIT](vendor/fflate-LICENSE) |
+| Tween.js 25.0.0 · 正面への回転と獲得ポーズ | [Tween.js](https://github.com/tweenjs/tween.js) · [MIT](vendor/tween-LICENSE) |
+| canvas-confetti 1.9.3 · 星や紙吹雪の演出 | [canvas-confetti](https://github.com/catdad/canvas-confetti) · [ISC](vendor/confetti-LICENSE) |
 | Fredoka 700 ラテン文字 | [Fontsource](https://fontsource.org/fonts/fredoka) · [SIL OFL](assets/fredoka-LICENSE) |
 | M PLUS Rounded 1c 800 日本語、画面用にサブセット化 | [Fontsource](https://fontsource.org/fonts/m-plus-rounded-1c) · [SIL OFL](assets/rounded-LICENSE) |

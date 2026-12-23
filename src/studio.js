@@ -1,11 +1,33 @@
 import * as T from 'three';
-import { choices, palette, skins, randomize, makeDoll, disposeDoll, presets } from './dolls.js';
+import { Tween, Easing } from '../vendor/tween.js';
+import { create as confetti } from '../vendor/confetti.js';
+import { harmonize, harmonyNames } from './harmony.js';
+import { loadDesign, downloadDesign } from './design.js';
+
+import { features, sliders, expressionNames, faceDefaults, normalize, paintFace } from './face.js';
+import {
+  sculptKey,
+  makeFaceTexture,
+  choices,
+  palette,
+  skins,
+  randomize,
+  makeDoll,
+  disposeDoll,
+  presets,
+} from './dolls.js';
 import { lightScene } from './scene.js';
 
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = (s) => document.getElementById(s);
 const icon = (id) => '<svg aria-hidden="true"><use href="#' + id + '"/></svg>';
 const fields = {
-  expression: '表情',
+  eyes: '目の形',
+  mouth: '口',
+  brows: '眉',
+  shine: '瞳の光',
+  cheeks: 'チーク',
+  fringe: '前髪',
   style: '髪型',
   accessory: '髪飾り',
   outfit: '服の形',
@@ -17,8 +39,11 @@ const fields = {
   accent: 'さし色',
 };
 const parts = {
-  face: ['expression', 'style', 'accessory', 'hair', 'iris', 'skin'],
+  face: ['eyes', 'mouth', 'brows', 'cheeks'],
+  fine: ['shine', 'iris', 'skin', ...Object.keys(sliders)],
+  hair: ['style', 'fringe', 'accessory', 'hair'],
   clothes: ['outfit', 'pose', 'dress', 'accent'],
+  finish: [],
 };
 
 function previewRoom(portrait) {
@@ -27,7 +52,11 @@ function previewRoom(portrait) {
   const r = portrait ? null : new T.WebGLRenderer({ antialias: true, alpha: true });
   const canvas = r?.domElement ?? document.createElement('canvas');
   if (r) lightScene(scene, r);
-  let model = null,
+  let turn,
+    zoom = 1,
+    signature,
+    paintId,
+    model = null,
     angle = 0,
     spin = 0,
     dragging = false,
@@ -36,12 +65,12 @@ function previewRoom(portrait) {
     if (!model) return;
     if (portrait) {
       const ctx = canvas.getContext('2d');
-      const side = Math.min(canvas.width * 1.15, canvas.height);
+      const side = Math.min(canvas.width * 1.18, canvas.height) * zoom;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(
-        portrait(model, angle, 0.105, Math.min(384, side)),
+        portrait(model, angle, zoom > 1 ? 0.018 : 0.088, Math.min(zoom > 1 ? 504 : 384, side)),
         (canvas.width - side) / 2,
-        (canvas.height - side) / 2,
+        (canvas.height - side) / 2 + (zoom > 1 ? side * 0.07 : 0),
         side,
         side,
       );
@@ -50,7 +79,8 @@ function previewRoom(portrait) {
     model.rotation.y = angle;
     r.render(scene, cam);
   }
-  function display(cfg, el, zoom = 1) {
+  function display(cfg, el, scale = 1) {
+    zoom = scale;
     if (portrait) {
       el.append(canvas);
       model = cfg;
@@ -59,24 +89,36 @@ function previewRoom(portrait) {
       render();
       return;
     }
-    if (model) {
-      scene.remove(model);
-      disposeDoll(model);
+    const next = sculptKey(cfg),
+      paint = JSON.stringify(cfg);
+    if (!model || signature !== next) {
+      if (model) {
+        scene.remove(model);
+        disposeDoll(model);
+      }
+      model = makeDoll(cfg);
+      scene.add(model);
+      signature = next;
+    } else if (paintId !== paint) {
+      const mat = model.children.find((m) => m.material.map).material;
+      mat.map.dispose();
+      mat.map = mat.emissiveMap = makeFaceTexture(cfg);
     }
-    model = makeDoll(cfg);
-    scene.add(model);
+    paintId = paint;
     el.append(canvas);
     r.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
     const w = el.clientWidth,
       h = el.clientHeight;
     r.setSize(w, h, false);
     cam.aspect = w / h;
-    cam.position.set(0, 0.61, Math.max(5.67, 4.5 / cam.aspect) / zoom);
-    cam.lookAt(0, 0.12, 0);
+    cam.position.set(0, zoom > 1 ? 0.405 : 0.61, Math.max(5.67, 4.95 / cam.aspect) / zoom);
+    cam.lookAt(0, zoom > 1 ? 0.325 : 0.12, 0);
     cam.updateProjectionMatrix();
     render();
   }
   canvas.onpointerdown = (e) => {
+    turn?.stop();
+    turn = null;
     canvas.setPointerCapture(e.pointerId);
     dragging = true;
     pointer = e.clientX;
@@ -94,7 +136,11 @@ function previewRoom(portrait) {
     dragging = false;
   };
   function tick(dt) {
-    if (!dragging && Math.abs(spin) > 0.0008) {
+    if (turn) {
+      if (!turn.update()) turn = null;
+      return;
+    }
+    if (!dragging && Math.abs(spin) > 0.0008 && !reduced()) {
       angle += spin * dt * 30;
       spin *= Math.exp(-7 * dt);
       render();
@@ -103,11 +149,37 @@ function previewRoom(portrait) {
   return {
     display,
     tick,
-    front() {
-      angle = spin = 0;
-      render();
+    front(animate = false) {
+      turn?.stop();
+      turn = null;
+      spin = 0;
+      if (animate && !reduced() && Math.abs(angle) > 0.001) {
+        const motion = { y: Math.atan2(Math.sin(angle), Math.cos(angle)) };
+        turn = new Tween(motion)
+          .to({ y: 0 }, 360)
+          .easing(Easing.Cubic.Out)
+          .onUpdate(({ y }) => {
+            angle = y;
+            render();
+          })
+          .start();
+      } else angle = 0;
+    },
+    present() {
+      if (reduced()) return;
+      const motion = { y: -0.63 };
+      turn = new Tween(motion)
+        .to({ y: 0 }, 840)
+        .easing(Easing.Back.Out)
+        .onUpdate(({ y }) => {
+          angle = y;
+          render();
+        })
+        .start();
     },
     detach() {
+      turn?.stop();
+      turn = null;
       canvas.remove();
       if (portrait) model = null;
       if (model) {
@@ -121,7 +193,9 @@ function previewRoom(portrait) {
 export function studioUI(state, audio, onSave, portrait) {
   const modal = $('modal'),
     sheet = $('sheet');
-  let room,
+  let party,
+    room,
+    zoomed = true,
     tab = 'face',
     slot = 0,
     config,
@@ -130,6 +204,8 @@ export function studioUI(state, audio, onSave, portrait) {
   const open = () => modal.open;
   const close = () => modal.close();
   function clear() {
+    party?.reset();
+    party = null;
     room?.detach();
     sheet.replaceChildren();
     mode = '';
@@ -174,8 +250,16 @@ export function studioUI(state, audio, onSave, portrait) {
     icon('arrow') +
     '</button>';
   function preview() {
-    room.display(config, $('preview'));
-    $('front').onclick = () => room.front();
+    const closeup = mode === 'studio' && zoomed;
+    if ($('zoom')) {
+      $('zoom').textContent = closeup ? '全身を見る' : '顔アップ';
+      $('zoom').setAttribute('aria-label', closeup ? '全身を見る' : '顔を拡大');
+    }
+    room.display(config, $('preview'), closeup ? 1.6 : 1);
+    $('front').onclick = () => {
+      room.front(true);
+      preview();
+    };
   }
   function swatch(key) {
     const line = document.createElement('div');
@@ -215,30 +299,185 @@ export function studioUI(state, audio, onSave, portrait) {
     line.append(title, swatches, colorInput);
     return line;
   }
+  function presetButtons() {
+    const grid = document.createElement('div');
+    grid.id = 'expressions';
+    grid.setAttribute('role', 'group');
+    grid.setAttribute('aria-label', '表情の見本');
+    expressionNames.forEach((label, i) => {
+      const button = document.createElement('button'),
+        sample = document.createElement('canvas');
+      sample.width = 180;
+      sample.height = 92;
+      const ctx = sample.getContext('2d');
+      ctx.scale(0.2, 0.2);
+      ctx.translate(-150, -505);
+      paintFace(ctx, {
+        ...config,
+        expression: i,
+        ...faceDefaults(i),
+        eyeSpace: 0,
+        eyeLevel: 0,
+        eyeSize: 0,
+        lipLevel: 0,
+      });
+      button.id = 'expression-' + i;
+      button.append(sample, label);
+      button.onclick = () => {
+        Object.assign(config, { expression: i }, faceDefaults(i));
+        for (const key of parts.face) $('select-' + key).value = config[key];
+        markPreset();
+        preview();
+      };
+      grid.append(button);
+    });
+    return grid;
+  }
+  function markPreset() {
+    const grid = $('expressions');
+    if (!grid) return;
+    [...grid.children].forEach((button, i) => {
+      const base = faceDefaults(i);
+      button.setAttribute(
+        'aria-pressed',
+        Object.keys(base).every((k) => base[k] === config[k]),
+      );
+    });
+  }
+  function range(key) {
+    const label = document.createElement('label');
+    label.className = 'adjust';
+    const input = document.createElement('input'),
+      value = document.createElement('output');
+    input.type = 'range';
+    input.min = -10;
+    input.max = 10;
+    input.id = 'adjust-' + key;
+    input.value = value.textContent = config[key];
+    input.setAttribute('aria-label', sliders[key]);
+    value.htmlFor = input.id;
+    let frame;
+    input.oninput = () => {
+      config[key] = Number(input.value);
+      value.textContent = input.value;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (input.isConnected) preview();
+      });
+    };
+    label.append(sliders[key], input, value);
+    return label;
+  }
+  function finishUI(host) {
+    const initial = { ...config };
+    host.innerHTML = `
+      <div class="themeTitle"><span>髪色に合わせた配色</span><button id="undoTheme">配色を戻す</button></div>
+      <div id="themes"></div>
+      <div class="files">
+        <button id="exportDoll" class="secondary">ZIPで保存</button>
+        <button id="readDoll" class="secondary">設定を開く</button>
+        <input type="file" id="designFile" hidden accept=".zip,.json">
+      </div>
+      <p id="fileInfo" role="status">3Dモデル（GLB）・透過PNG・設定をまとめて保存。ZIPか設定JSONを開くと、この枠で編集できます。</p>`;
+    const note = $('fileInfo');
+    function apply(cfg) {
+      for (const key of ['hair', 'iris', 'dress', 'accent']) config[key] = cfg[key];
+      preview();
+    }
+    harmonyNames.forEach((name, i) => {
+      const cfg = harmonize(initial, i),
+        button = document.createElement('button'),
+        row = document.createElement('span');
+      button.id = 'theme-' + i;
+      for (const key of ['hair', 'iris', 'dress', 'accent']) {
+        const dot = document.createElement('i');
+        dot.style.backgroundColor = cfg[key];
+        row.append(dot);
+      }
+      button.append(row, name);
+      button.setAttribute('aria-pressed', 'false');
+      button.onclick = () => {
+        for (const b of $('themes').children) b.setAttribute('aria-pressed', b === button);
+        apply(cfg);
+      };
+      $('themes').append(button);
+    });
+    $('undoTheme').onclick = () => {
+      for (const b of $('themes').children) b.setAttribute('aria-pressed', 'false');
+      apply(initial);
+    };
+    $('exportDoll').onclick = async (e) => {
+      const button = e.currentTarget;
+      button.disabled = true;
+      note.textContent = '3Dモデルと画像を準備中…';
+      try {
+        await downloadDesign({ ...config, name: config.name.trim() || presets[slot].name });
+        note.textContent = 'ZIPにドールの3Dモデル、透過PNG、設定JSONをまとめました。';
+      } catch (err) {
+        console.error(err);
+        note.textContent = '書き出しに失敗しました。通信状態を確認して再度お試しください。';
+      } finally {
+        button.disabled = false;
+      }
+    };
+    const file = $('designFile');
+    $('readDoll').onclick = () => file.click();
+    file.onchange = async () => {
+      if (!file.files[0]) return;
+      try {
+        const design = await loadDesign(file.files[0]);
+        if (!file.isConnected) return;
+        Object.assign(config, design);
+        $('name').value = config.name;
+        room.front();
+        fieldsUI();
+        preview();
+        $('fileInfo').textContent = '読み込みました。景品にすると、この枠に保存されます。';
+      } catch {
+        note.textContent = '読み込めません。工房で保存したZIPか設定JSONを選んでください。';
+      } finally {
+        file.value = '';
+      }
+    };
+  }
   function fieldsUI() {
     const host = $('fields');
     host.replaceChildren();
-    $('face').setAttribute('aria-pressed', tab === 'face');
-    $('clothes').setAttribute('aria-pressed', tab === 'clothes');
-    $('random').innerHTML = icon('dice') + (tab === 'face' ? '顔をランダム生成' : '服をランダム生成');
+    host.className = tab;
+    $('mix').hidden = tab === 'finish';
+    for (const key of Object.keys(parts)) $(key).setAttribute('aria-pressed', tab === key);
+    if (tab === 'finish') {
+      finishUI(host);
+      return;
+    }
+    $('random').innerHTML =
+      tab === 'fine'
+        ? icon('reset') + '位置と大きさを戻す'
+        : icon('dice') + { face: '顔', hair: '髪', clothes: '服' }[tab] + 'をランダム生成';
+    if (tab === 'face') host.append(presetButtons());
     for (const key of parts[tab]) {
-      if (choices[key]) {
+      const options = choices[key] || features[key];
+      if (options) {
         const line = document.createElement('label');
         line.textContent = fields[key];
         const list = document.createElement('select');
         list.id = 'select-' + key;
-        choices[key].forEach((value, i) => list.add(new Option(value, String(i))));
+        options.forEach((value, i) => list.add(new Option(value, String(i))));
         list.value = config[key];
         list.onchange = () => {
           config[key] = Number(list.value);
+          markPreset();
           preview();
         };
         line.append(list);
         host.append(line);
-      } else host.append(swatch(key));
+      } else host.append(sliders[key] ? range(key) : swatch(key));
     }
+    markPreset();
   }
   function studio() {
+    tab = 'face';
+    zoomed = true;
     const drafts = state.configs.map((x) => ({ ...x }));
     show(
       'studio',
@@ -250,9 +489,9 @@ export function studioUI(state, audio, onSave, portrait) {
           <label class="name">名前<input type="text" id="name" maxlength="12" autocomplete="off"></label>
         </section>
         <section class="tools">
-          <div class="tabs"><button id="face">顔・ヘア</button><button id="clothes">お洋服</button></div>
+          <div class="tabs"><button id="face">表情</button><button id="fine">微調整</button><button id="hair">ヘア</button><button id="clothes">衣装</button><button id="finish">配色・出力</button></div>
           <div id="fields"></div>
-          <div class="mix"><button class="secondary" id="random"></button><button class="secondary" id="original">初期に戻す</button></div>
+          <div class="mix" id="mix"><button class="secondary" id="random"></button><button class="secondary" id="original" title="このドール全体を初期に戻す">全体を戻す</button></div>
         </section>
       </div>
       <button id="save" class="primary">このドールを景品にする</button>`,
@@ -269,22 +508,36 @@ export function studioUI(state, audio, onSave, portrait) {
     $('name').oninput = (e) => (config.name = e.target.value);
     $('prev').onclick = () => choose(slot - 1);
     $('next').onclick = () => choose(slot + 1);
-    $('face').onclick = () => {
-      tab = 'face';
-      fieldsUI();
+    const zoom = document.createElement('button');
+    zoom.id = 'zoom';
+    zoom.onclick = () => {
+      zoomed = !zoomed;
+      preview();
     };
-    $('clothes').onclick = () => {
-      tab = 'clothes';
-      fieldsUI();
-    };
+    $('showcase').append(zoom);
+    for (const key of Object.keys(parts))
+      $(key).onclick = () => {
+        if (tab === key) return;
+        const isFace = (k) => k === 'face' || k === 'fine';
+        if (isFace(key) !== isFace(tab)) zoomed = isFace(key);
+        tab = key;
+        fieldsUI();
+        preview();
+      };
     $('random').onclick = () => {
+      if (tab === 'fine') {
+        for (const key in sliders) config[key] = 0;
+        fieldsUI();
+        preview();
+        return;
+      }
       audio.play('dice');
       config = drafts[slot] = randomize(config, tab);
       fieldsUI();
       preview();
     };
     $('original').onclick = () => {
-      drafts[slot] = { ...presets[slot] };
+      drafts[slot] = normalize(presets[slot]);
       choose(slot);
     };
     $('save').onclick = () => {
@@ -331,20 +584,28 @@ export function studioUI(state, audio, onSave, portrait) {
     $('next').onclick = () => showPrize(item + 1);
     $('again').onclick = close;
     if (records.length === 1) for (const b of [$('prev'), $('next')]) b.disabled = true;
-    if (won) {
-      for (let i = 0; i < 30; i++) {
-        const dot = document.createElement('i');
-        dot.style.cssText =
-          'left:' +
-          Math.random() * 100 +
-          '%;animation-delay:' +
-          Math.random() * 0.7 +
-          's;transform:rotate(' +
-          Math.random() * 160 +
-          'deg);background:' +
-          palette[i % 11];
-        sheet.append(dot);
-      }
+    if (won && !reduced()) {
+      room.present();
+      const layer = document.createElement('canvas');
+      layer.className = 'celebrate';
+      layer.setAttribute('aria-hidden', 'true');
+      sheet.append(layer);
+      layer.width = sheet.clientWidth;
+      layer.height = sheet.clientHeight;
+      party = confetti(layer, { resize: false, useWorker: false, disableForReducedMotion: true });
+      for (const left of [true, false])
+        party({
+          particleCount: 39,
+          spread: 68,
+          angle: left ? 63 : 117,
+          origin: { x: left ? 0 : 1, y: 0.72 },
+          shapes: ['star', 'circle', 'square'],
+          ticks: 135,
+          scalar: 0.83,
+          gravity: 0.88,
+          startVelocity: 36,
+          colors: [config.dress, config.accent, '#ff88ad', '#8b71eb', '#ffc542', '#8deddd'],
+        });
     }
   }
   return {

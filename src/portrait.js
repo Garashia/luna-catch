@@ -1,6 +1,6 @@
 // CPU renderer used when the browser cannot create a WebGL context. The same
 // doll sculpt, face paint and baked contact shading are used in both paths.
-import { makeDoll, disposeDoll } from './dolls.js';
+import { makeDoll, disposeDoll, sculptKey, makeFaceTexture } from './dolls.js';
 
 const models = new Map();
 
@@ -20,9 +20,16 @@ function faceMaps(canvas) {
 }
 
 function source(config) {
-  const id = JSON.stringify(config);
+  const id = sculptKey(config),
+    paintId = JSON.stringify(config);
   if (models.has(id)) {
     const item = models.get(id);
+    if (paintId !== item.paintId) {
+      const texture = makeFaceTexture(config);
+      item.find((p) => p.maps).maps = faceMaps(texture.image);
+      texture.dispose();
+      item.paintId = paintId;
+    }
     models.delete(id);
     models.set(id, item);
     return item;
@@ -41,6 +48,7 @@ function source(config) {
       screen: new Float32Array(a.position.count * 8),
     };
   });
+  item.paintId = paintId;
   disposeDoll(doll);
   if (models.size >= 12) models.delete(models.keys().next().value);
   models.set(id, item);

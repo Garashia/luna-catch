@@ -1,4 +1,5 @@
 import { presets, choices } from './dolls.js';
+import { normalize } from './face.js';
 import { createGame, LIMITS } from './physics.js';
 import { createStage } from './scene.js';
 import { createPanel } from './panel.js';
@@ -13,7 +14,26 @@ const valid = (cfg) =>
   cfg &&
   typeof cfg.name === 'string' &&
   ['hair', 'dress', 'iris', 'skin', 'accent'].every((k) => /^#[a-f0-9]{6}$/i.test(cfg[k])) &&
-  Object.keys(choices).every((k) => Number.isInteger(cfg[k]) && choices[k][cfg[k]]);
+  Object.keys(choices).every((k) => k === 'fringe' || (Number.isInteger(cfg[k]) && choices[k][cfg[k]]));
+// A v1 save included every slot, even untouched presets. Keep custom ink and
+// prizes verbatim, but let pristine shop windows show the new sample dolls.
+function restore(config, slot) {
+  const preset = presets[slot];
+  if (!valid(config)) return normalize(preset);
+  if (config.fringe === undefined) {
+    const legacy = {
+      ...preset,
+      skin: ['#ffe1ce', '#ffe8d9', '#ffd4b7', '#ffe8d9', '#ffe1ce', '#ffe1ce', '#d89370', '#ffe8d9'][
+        slot
+      ],
+      expression: [0, 4, 2, 3, 0, 1, 5, 1][slot],
+      hair: slot === 0 ? '#ff94b5' : preset.hair,
+      iris: ['#b83f84', '#277ccf'][slot] ?? preset.iris,
+    };
+    if (Object.keys(config).every((key) => config[key] === legacy[key])) return normalize(preset);
+  }
+  return normalize(config);
+}
 function load() {
   let saved;
   try {
@@ -21,9 +41,11 @@ function load() {
   } catch {}
   return {
     enabled: saved?.enabled !== false,
-    configs: presets.map((origin, i) => (valid(saved?.configs?.[i]) ? saved.configs[i] : { ...origin })),
+    configs: presets.map((_, i) => restore(saved?.configs?.[i], i)),
     collection: Array.isArray(saved?.collection)
-      ? saved.collection.filter((item) => valid(item?.config) && item.total > 0)
+      ? saved.collection
+          .filter((item) => valid(item?.config) && item.total > 0)
+          .map((item) => ({ ...item, config: normalize(item.config) }))
       : [],
   };
 }
@@ -132,7 +154,8 @@ async function run() {
       case 'win': {
         const config = { ...state.configs[id] };
         const i = state.collection.findIndex(
-          (rec) => rec.slot === id && JSON.stringify(config) === JSON.stringify(rec.config),
+          (rec) =>
+            rec.slot === id && Object.keys(config).every((key) => config[key] === rec.config[key]),
         );
         const data = i >= 0 ? state.collection.splice(i, 1)[0] : { slot: id, config, total: 0 };
         data.total++;
@@ -387,6 +410,7 @@ async function run() {
   sync(false);
   animate(performance.now());
   $('loading').classList.add('done');
+  if (location.hash === '#studio') ui.studio();
   function frame(time) {
     animate(time);
     requestAnimationFrame(frame);
